@@ -1,0 +1,29 @@
+menu "SDGOODS Board (BSP)"
+
+    config SDGOODS_WIFI
+        bool "Enable Wi-Fi stack (disable for BLE-only apps)"
+        default y
+        help
+          Wi-Fi 协议栈（esp_wifi / net80211 / mesh / lwIP 一部分）约占 500 KB flash。
+          只用蓝牙的应用关掉它：sdgoods_wifi_* 变成空实现，音频的「录音时让射频安静」
+          也随之变成空操作。关掉后设备**没有 Wi-Fi 能力**（不能联网 / 不能扫热点）。
+
+    config SDGOODS_UI_ZH
+        bool "Keep Chinese UI text (needs cn_font_14/16, ~275 KB)"
+        default y
+        help
+          平台界面文案用 SDG_T("中文","English") 取词，中文渲染依赖 fonts/cn_font_*。
+          纯英文应用关掉它：不编中文字库、界面语言强制英文（NVS 里存过中文也忽略），
+          省掉两块中文字库约 275 KB。
+
+    config SDGOODS_SCREENSHOT
+        bool "Enable screenshot capability (serial 's')"
+        default y
+        help
+          Capture the screen over USB-Serial-JTAG and stream it to a PC
+          (JPEG, decoded on the device). Exposes the SDGOODS_CAP_SCREENSHOT
+          capability, which the web upload page queries (serial '?') before
+          capturing. Disable to shrink the firmware if screenshot is not needed;
+          the web page will then prompt the developer to re-enable it.
+
+endmenu

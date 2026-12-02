@@ -1,0 +1,45 @@
+# ---- ESP-IDF 构建产物 ----
+build/
+build_*/
+*.elf
+*.map
+*.lst
+flasher_args.json
+flash_args
+project_description.json
+sdkconfig.old
+sdkconfig.ci
+
+# 平台托管的预编译引导层（platform/prebuilt/*.bin）必须随仓库下发，供本地调试烧录
+!firmware/platform/prebuilt/*.bin
+
+# 说明：本仓库**提交** `firmware/sdkconfig`（开发板上验证过的工作配置，clone 后可直接编译）；
+# `sdkconfig.defaults` 供 `idf.py set-target` 重新生成时使用。
+
+# ---- 依赖（按 dependencies.lock 自动下载）----
+managed_components/
+
+# ---- 打包产物 ----
+dist/
+
+# ---- 串口截屏 / 本机取证 ----
+shot_*.jpg
+shot_*.png
+shots/
+tools/verify_shots/
+
+# ---- 字体源文件（用 tools/fetch_fonts.py 按需下载）----
+tools/fonts/*.ttf
+tools/fonts/*.otf
+tools/fonts/*.part
+node_modules/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+.workbuddy/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp

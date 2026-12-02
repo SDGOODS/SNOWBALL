@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Snowball · 谷仓次元屏体感版</title>
+<style>
+  :root {
+    --ice: #cfe6ff;
+    --ice-dim: #8fb2d8;
+    --gold: #f2c879;
+    --mint: #8ff0c4;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #050a14; color: var(--ice); overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: absolute; inset: 0; pointer-events: none;
+    padding: 18px 20px; display: flex; flex-direction: column;
+    justify-content: space-between;
+  }
+  .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .panel {
+    background: rgba(8, 18, 34, 0.55);
+    border: 1px solid rgba(140, 190, 255, 0.18);
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 10px 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+  .stat { font-variant-numeric: tabular-nums; line-height: 1.35; }
+  .stat .k { font-size: 11px; letter-spacing: .14em; color: var(--ice-dim); text-transform: uppercase; }
+  /* 帽子卡片的标题是"当前帽子名"（可能是 5 个中文字），字距收一点、最长不换行 */
+  .hatStat { min-width: 84px; }
+  .hatStat .k { font-size: 12px; letter-spacing: .02em; white-space: nowrap; }
+  .stat .v { font-size: 22px; font-weight: 650; letter-spacing: .01em; }
+  .stat .v small { font-size: 12px; font-weight: 500; color: var(--ice-dim); margin-left: 3px; }
+  #hudLeft { display: flex; gap: 10px; }
+  #hudRight { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+
+  [hidden] { display: none !important; }
+  #hudTop { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+
+  .hatCard { width: min(760px, 92vw); max-height: 86vh; overflow: auto; }
+  #hatGrid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
+    margin: 16px 0 6px;
+  }
+  .hatCell {
+    position: relative; aspect-ratio: 1 / 1; border-radius: 12px; cursor: pointer;
+    background: rgba(120, 170, 230, .10); border: 1px solid rgba(140, 190, 255, .18);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .hatCell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .hatCell.locked img { filter: brightness(0) opacity(.32); }
+  .hatCell.locked { cursor: default; }
+  .hatCell.equipped { border-color: rgba(255, 209, 102, .9); background: rgba(255, 209, 102, .12); }
+  .hatCell:not(.locked):hover { transform: translateY(-2px); border-color: rgba(180, 220, 255, .55); }
+  .hatCell .nm {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px 3px;
+    font-size: 10px; text-align: center; color: var(--ice-dim);
+    background: linear-gradient(180deg, rgba(6,14,26,0), rgba(6,14,26,.85));
+  }
+  .hatCell.locked .nm { color: rgba(150, 175, 200, .5); }
+
+  #minimapWrap {
+    position: fixed; left: 22px; bottom: 22px; width: 168px; height: 168px;
+    border-radius: 50%; pointer-events: none; z-index: 5;
+    background: radial-gradient(circle at 50% 45%, rgba(10, 24, 42, .55), rgba(6, 14, 26, .72));
+    border: 1px solid rgba(140, 190, 255, .22);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 0 24px rgba(90, 150, 220, .10);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  #minimap { display: block; width: 168px; height: 168px; border-radius: 50%; }
+  #minimapWrap .mmTag {
+    position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: .16em; color: rgba(160, 205, 255, .75);
+    background: rgba(6, 14, 26, .8); padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(140, 190, 255, .18);
+  }
+
+  .mini {
+    pointer-events: auto; font-size: 12px; font-weight: 600; letter-spacing: .08em;
+    padding: 7px 16px; border-radius: 999px; color: var(--ice);
+    background: rgba(8, 18, 34, .55); border: 1px solid rgba(140, 190, 255, .22);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .mini:hover { background: rgba(140, 195, 255, .22); }
+  .mini.off { color: rgba(190, 214, 238, .42); border-color: rgba(140, 190, 255, .12); }
+
+  #btPill {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; letter-spacing: .02em; color: var(--ice-dim);
+  }
+  #btDot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #5d7291; box-shadow: 0 0 0 0 rgba(143, 240, 196, 0);
+    transition: background .25s;
+  }
+  #btPill.on #btDot { background: var(--mint); box-shadow: 0 0 12px rgba(143, 240, 196, .8); }
+  #btPill.on { color: var(--mint); }
+
+  /* 冰宫进度条挪到右下角（原来是右上、压在按钮下面） */
+  #goalWrap {
+    position: absolute; right: 20px; bottom: 16px;
+    width: min(40vw, 320px);
+  }
+  #goalBar {
+    height: 7px; border-radius: 99px; overflow: hidden;
+    background: rgba(120, 160, 210, 0.18);
+    border: 1px solid rgba(150, 200, 255, 0.16);
+  }
+  #goalFill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #6ec8ff, #b6f0ff);
+    box-shadow: 0 0 16px rgba(140, 220, 255, .7);
+    transition: width .2s ease-out;
+  }
+  #goalText { margin-top: 6px; font-size: 11.5px; color: var(--ice-dim); letter-spacing: .06em; }
+
+  #hint {
+    align-self: center; font-size: 12px; color: rgba(190, 215, 245, .62);
+    letter-spacing: .05em; padding-bottom: 6px; text-align: center;
+  }
+  /* 窄屏时底部提示会和右下角进度条打架，直接收掉（本来也是键鼠提示） */
+  @media (max-width: 900px) { #hint { display: none; } }
+
+  /* ================= 触屏（iPad / 手机） ================= */
+  /* 触摸设备上没有键盘，靠左下虚拟摇杆 + 右下冲刺键 */
+  #touchUI { display: none; }
+  #stickBase, #btnDash { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  /* 触屏布局由 JS 给 <html> 加 .touch（pointer: coarse 或 ?touch），
+     这样桌面也能用 ?touch 预览 iPad 版式 */
+  html.touch, html.touch body {
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html.touch #touchUI { display: block; }
+  html.touch #hint { display: none; }
+
+  /* 摇杆活动区：左下半屏，手指按哪儿就在哪儿冒出摇杆 */
+  html.touch #stickZone {
+    position: fixed; left: 0; bottom: 0; width: 46vw; height: 52vh;
+    z-index: 6; touch-action: none;
+  }
+  html.touch #stickBase {
+    position: fixed; width: 132px; height: 132px; margin: -66px 0 0 -66px;
+    border-radius: 50%; opacity: 0; transition: opacity .12s;
+    background: radial-gradient(circle, rgba(20, 40, 66, .55), rgba(10, 22, 38, .35));
+    border: 1px solid rgba(150, 200, 255, .34);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .45), inset 0 0 22px rgba(120, 180, 240, .18);
+    pointer-events: none; z-index: 7;
+  }
+  html.touch #stickBase.on { opacity: 1; }
+  html.touch #stickKnob {
+    position: absolute; left: 50%; top: 50%; width: 58px; height: 58px;
+    margin: -29px 0 0 -29px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, rgba(226, 242, 255, .95), rgba(120, 170, 220, .75));
+    border: 1px solid rgba(230, 245, 255, .8);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .4);
+  }
+
+  /* 冲刺键：右下，放在冰宫进度条上方 */
+  html.touch #btnDash {
+    position: fixed; right: 26px; bottom: 104px; z-index: 7;
+    width: 92px; height: 92px; border-radius: 50%;
+    font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: .1em;
+    color: #eaf5ff; background: radial-gradient(circle at 40% 32%, rgba(90, 150, 220, .55), rgba(14, 30, 52, .78));
+    border: 1px solid rgba(150, 205, 255, .5);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .4), inset 0 0 20px rgba(140, 200, 255, .2);
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  html.touch #btnDash:active {
+    transform: scale(.94);
+    background: radial-gradient(circle at 40% 32%, rgba(140, 200, 255, .7), rgba(20, 44, 74, .85));
+  }
+
+  /* 触屏时小地图让位给摇杆：挪到右上、缩小 */
+  html.touch #minimapWrap {
+    left: auto; right: 18px; top: 66px; bottom: auto;
+    width: 118px; height: 118px;
+  }
+  html.touch #minimap { width: 118px; height: 118px; }
+  html.touch #goalWrap { width: min(40vw, 280px); right: 16px; bottom: 12px; }
+
+  /* 竖屏提示（不挡操作） */
+  #rotateHint {
+    display: none; position: fixed; left: 50%; top: 10px; transform: translateX(-50%);
+    z-index: 30; padding: 8px 14px; border-radius: 999px; pointer-events: none;
+    font-size: 12px; letter-spacing: .06em; color: #cfe6ff;
+    background: rgba(8, 20, 36, .82); border: 1px solid rgba(150, 200, 255, .25);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  @media (orientation: portrait) {
+    html.touch #rotateHint { display: block; }
+  }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(140, 190, 255, .13); border: 1px solid rgba(150, 200, 255, .22);
+    border-radius: 5px; padding: 1px 5px; font-size: 11px;
+  }
+
+  /* ---------- 浮层 ---------- */
+  .overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 45%, rgba(10, 24, 44, .35), rgba(4, 9, 17, .82) 72%);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transition: opacity .45s ease, visibility .45s;
+    z-index: 10;
+  }
+  .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  /* 开始页左上角的谷仓 logo（原图是黑字，assets 里存的是同 alpha 的白色版） */
+  #startBrand {
+    position: absolute; left: 22px; top: 18px;
+    width: min(96px, 22vw); opacity: 0.9;
+    pointer-events: none;
+    filter: drop-shadow(0 0 10px rgba(150, 210, 255, 0.3));
+  }
+  #startBrand img { display: block; width: 100%; height: auto; }
+  /* 语言切换（开始页右上角；游戏里那颗在 HUD 顶栏，共用 .langToggle 的文字刷新） */
+  #btnLangStart {
+    position: absolute; right: 22px; top: 18px; z-index: 6;
+    padding: 7px 13px; border-radius: 999px; cursor: pointer;
+    background: rgba(12, 26, 44, .72); border: 1px solid rgba(150, 200, 255, .28);
+    color: var(--ice); font-size: 12px; letter-spacing: .08em;
+    font-family: inherit; backdrop-filter: blur(6px);
+    transition: border-color .2s, background .2s;
+  }
+  #btnLangStart:hover { border-color: rgba(150, 200, 255, .6); background: rgba(24, 46, 74, .86); }
+
+  .card {
+    width: min(90vw, 460px); padding: 30px 30px 26px;    background: linear-gradient(165deg, rgba(18, 36, 62, .92), rgba(7, 14, 26, .96));
+    border: 1px solid rgba(140, 190, 255, .2);
+    border-radius: 26px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .07);
+    text-align: center;
+  }
+  .card h1 {
+    margin: 0; font-size: clamp(34px, 7vw, 46px); font-weight: 800;
+    letter-spacing: .16em; color: #f2f8ff;
+    text-shadow: 0 0 26px rgba(140, 210, 255, .55);
+  }
+  .card .sub {
+    margin: 8px 0 22px; font-size: 12.5px; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--ice-dim);
+  }
+  .card p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.7; color: rgba(200, 220, 245, .8); }
+  .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+
+  /* 首页底部的「去安装手柄」文字链：低调、可点、别抢主按钮的存在感 */
+  .padLink {
+    display: inline-block; margin-top: 16px; padding: 6px 4px;
+    font-size: 12px; letter-spacing: .04em; color: rgba(150, 200, 240, .78);
+    text-decoration: none; border-bottom: 1px dashed rgba(140, 190, 255, .32);
+    transition: color .18s, border-color .18s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .padLink:hover { color: #cfe9ff; border-color: rgba(170, 215, 255, .7); }
+  .padLink:active { color: #eaf6ff; }
+  button {
+    font: inherit; font-size: 14.5px; font-weight: 600; letter-spacing: .04em;
+    padding: 13px 18px; border-radius: 14px; cursor: pointer;
+    border: 1px solid rgba(150, 200, 255, .28);
+    background: rgba(120, 170, 230, .13); color: var(--ice);
+    transition: transform .12s ease, background .2s, border-color .2s;
+  }
+  button:hover { background: rgba(140, 195, 255, .22); border-color: rgba(170, 215, 255, .45); }
+  button:active { transform: scale(.985); }
+  button.primary {
+    background: linear-gradient(180deg, #9fd8ff, #6fb6ec);
+    color: #06203a; border-color: transparent;
+    box-shadow: 0 12px 30px rgba(110, 190, 255, .35);
+  }
+  button.primary:hover { background: linear-gradient(180deg, #b6e4ff, #7cc2f4); }
+  button:disabled { opacity: .45; cursor: default; }
+  .tip { margin-top: 14px; font-size: 11.5px; line-height: 1.6; color: rgba(150, 180, 215, .75); }
+  .invert { display: flex; justify-content: center; gap: 18px; margin-top: 12px; font-size: 12px; color: var(--ice-dim); }
+  .invert label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .invert .cb {
+    appearance: none; width: 15px; height: 15px; border-radius: 4px;
+    border: 1px solid rgba(150, 200, 255, .45); background: rgba(120, 170, 230, .12);
+    position: relative; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .invert .cb:checked { background: #7cc2f4; border-color: #9fd8ff; }
+  .invert .cb:checked::after {
+    content: ''; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px;
+    border: solid #06203a; border-width: 0 2px 2px 0; transform: rotate(42deg);
+  }
+
+  .log {
+    margin-top: 14px; max-height: 118px; overflow-y: auto; text-align: left;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+    color: #9fc0e0; background: rgba(2, 8, 16, .45);
+    border: 1px solid rgba(120, 170, 230, .18); border-radius: 10px; padding: 8px 10px;
+  }
+  .log b { color: #ffb4a8; font-weight: 600; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 16%; transform: translate(-50%, 12px);
+    padding: 10px 18px; border-radius: 999px; font-size: 13px;
+    background: rgba(8, 20, 36, .85); border: 1px solid rgba(150, 200, 255, .25);
+    color: var(--ice); opacity: 0; transition: all .3s ease; pointer-events: none; z-index: 20;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  #winStats { display: flex; justify-content: center; gap: 26px; margin: 18px 0 6px; }
+  #winStats div { font-size: 11px; letter-spacing: .12em; color: var(--ice-dim); text-transform: uppercase; }
+  #winStats strong { display: block; font-size: 24px; font-weight: 700; color: #eaf5ff; letter-spacing: 0; margin-top: 4px; }
+
+  /* 愿望弹幕：只飘不挡操作，压在 HUD 之上、弹窗之下 */
+  #danmaku {
+    /* 只占顶部一条横带，左右由 JS 按 HUD 卡片/按钮实际位置让位（不挡按钮） */
+    position: fixed; top: 0; left: 170px; right: 320px; height: 150px;
+    pointer-events: none; z-index: 8; overflow: hidden;
+    /* 左右各留一段淡出，弹幕进出画面不生硬 */
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.35) 6%, #000 16%, #000 84%, rgba(0,0,0,.35) 94%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.35) 6%, #000 16%, #000 84%, rgba(0,0,0,.35) 94%, transparent 100%);
+  }
+  .danmu {
+    position: absolute; left: 0; display: flex; align-items: center; gap: 7px;
+    padding: 5px 13px 5px 6px; border-radius: 999px; white-space: nowrap;
+    font-size: 13px; line-height: 1.25; color: #eaf5ff;
+    background: rgba(8, 20, 36, .62); border: 1px solid rgba(150, 200, 255, .2);
+    will-change: transform; contain: layout paint;
+    animation-name: danmuMove; animation-timing-function: linear; animation-fill-mode: forwards;
+  }
+  .danmu img.danmuAva { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+  .danmu b { color: var(--gold); font-weight: 600; }
+  .danmu span { color: #d9ecff; }
+  @keyframes danmuMove {
+    from { transform: translateX(var(--from, 100vw)); }
+    to   { transform: translateX(var(--to, -120%)); }
+  }
+
+  /* 撞碎物件时「撞出」的愿望气泡：从帽子上方弹出来，位置每帧按帽子投影点更新 */
+  #wishPop {
+    position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none;
+    visibility: hidden; will-change: transform;
+    transform: translate3d(-9999px, -9999px, 0);
+  }
+  .wpBubble {
+    position: relative; display: flex; align-items: flex-start; gap: 8px;
+    max-width: min(76vw, 330px); padding: 8px 13px 9px 9px; border-radius: 16px;
+    background: linear-gradient(158deg, rgba(15, 35, 62, .97), rgba(6, 14, 28, .98));
+    border: 1px solid rgba(150, 210, 255, .6); color: #eaf6ff; text-align: left;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .5), 0 0 24px rgba(92, 170, 255, .28),
+      0 0 0 1px rgba(255, 255, 255, .06) inset;
+    font-size: 12.5px; line-height: 1.45;
+    transform-origin: 50% 118%;
+  }
+  .wpBubble.in { animation: wpPop .6s cubic-bezier(.16, 1.5, .36, 1) both; }
+  .wpBubble.out { animation: wpOut .42s ease-in both; }
+  .wpBubble img {
+    width: 26px; height: 26px; border-radius: 50%; flex: none;
+    border: 1px solid rgba(160, 215, 255, .5); background: rgba(10, 24, 44, .8);
+  }
+  .wpBody { min-width: 0; }
+  .wpBody b {
+    display: block; margin-bottom: 1px; color: var(--gold);
+    font-size: 11.5px; font-weight: 600; letter-spacing: .04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .wpBody span {
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow: hidden; word-break: break-word;
+  }
+  .wpTail {
+    position: absolute; left: 50%; bottom: -10px; margin-left: -9px;
+    width: 0; height: 0; border-left: 9px solid transparent;
+    border-right: 9px solid transparent; border-top: 11px solid rgba(8, 18, 34, .97);
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35));
+  }
+  .wpRing {
+    position: absolute; left: 50%; bottom: -16px; width: 16px; height: 16px;
+    margin-left: -8px; border-radius: 50%; opacity: 0;
+    border: 2px solid rgba(170, 225, 255, .9);
+  }
+  .wpBubble.in .wpRing { animation: wpRing .62s ease-out both; }
+  @keyframes wpPop {
+    0%   { transform: scale(.16) translateY(16px); opacity: 0; }
+    55%  { transform: scale(1.08) translateY(-3px); opacity: 1; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  @keyframes wpOut {
+    to { transform: translateY(-14px) scale(.94); opacity: 0; }
+  }
+  @keyframes wpRing {
+    0%   { transform: scale(.3); opacity: .9; }
+    100% { transform: scale(3.6); opacity: 0; }
+  }
+
+  /* 结算里的 2027 愿望表单（iPad 上卡片要能滚动） */
+  /* 愿望表单内容多，卡片专门放宽（开始页那张保持原宽度） */
+  #winOverlay .card {
+    width: min(92vw, 660px); max-height: 94vh; padding-bottom: 20px;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  #winOverlay .card h1 { font-size: clamp(30px, 5vw, 40px); }
+  .wishBox { margin: 14px 0 4px; text-align: left; }
+  .wishTitle { font-size: 13px; letter-spacing: .12em; color: var(--gold); text-align: center; }
+  .wishSub { margin-top: 4px; font-size: 11px; color: var(--ice-dim); text-align: center; }
+  .wishWho { display: flex; align-items: center; gap: 10px; margin: 12px 0 10px; }
+  #wishAvatarPick {
+    position: relative; width: 54px; height: 54px; flex: none; cursor: pointer;
+    border-radius: 50%; overflow: hidden;
+    border: 1px solid rgba(150, 200, 255, .3); background: rgba(10, 22, 38, .6);
+  }
+  #wishAvatar { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #wishAvatarPick .avaEdit {
+    position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #0b1524; background: #bfe0ff; border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+  }
+  #wishAvatarPick:hover { border-color: rgba(160, 215, 255, .7); }
+  #wishName {
+    flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px;
+    background: rgba(138, 176, 220, .1); border: 1px solid rgba(150, 200, 255, .24);
+    color: #eaf5ff; font-size: 13px; font-family: inherit; outline: none;
+  }
+  #wishName:focus { border-color: rgba(150, 210, 255, .6); }
+  #btnWishReroll { flex: none; padding: 8px 12px; font-size: 11.5px; cursor: pointer; }
+  .wishChips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .wishChip {
+    padding: 4px 8px; border-radius: 999px; cursor: pointer;
+    font-size: 10.5px; line-height: 1.3; color: #cfe6ff;
+    background: rgba(120, 170, 230, .12); border: 1px solid rgba(150, 200, 255, .2);
+  }
+  .wishChip:hover, .wishChip.on { background: rgba(140, 200, 255, .26); border-color: rgba(160, 215, 255, .6); }
+  #wishText {
+    width: 100%; height: 78px; resize: none; padding: 10px 12px; border-radius: 12px;
+    background: rgba(138, 176, 220, .1); border: 1px solid rgba(150, 200, 255, .24);
+    color: #eaf5ff; font-size: 12.5px; font-family: inherit; line-height: 1.5; outline: none;
+  }
+  #wishText:focus { border-color: rgba(150, 210, 255, .6); }
+  .wishFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+  #wishCount { font-size: 11px; color: var(--ice-dim); letter-spacing: .04em; }
+  #btnWishSave { padding: 9px 18px; font-size: 12.5px; }
+  #btnWishSave.done { background: rgba(143, 240, 196, .22); color: #b9ffe0; border-color: rgba(143, 240, 196, .5); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div class="row">
+    <div id="hudLeft">
+      <div class="panel stat">
+        <div class="k" data-i18n="hud.size">雪球</div>
+        <div class="v"><span id="sizeVal">0.7</span><small>m</small></div>
+      </div>
+      <div class="panel stat">
+        <div class="k" data-i18n="hud.score">破坏分</div>
+        <div class="v" id="scoreVal">0</div>
+      </div>
+      <div class="panel stat hatStat">
+        <div class="k" id="hatName">圣诞帽</div>
+        <div class="v"><span id="hatVal">1</span><small>/<span class="hatTotal">50</span></small></div>
+      </div>
+    </div>
+    <div id="hudRight">
+      <div id="hudTop">
+        <div class="panel" id="btPill"><span id="btDot"></span><span id="btLabel">谷仓次元屏未连接</span></div>
+        <button id="btnHats" class="mini" data-i18n="hud.hats">帽子</button>
+        <button id="btnMenu" class="mini" data-i18n="hud.menu">菜单</button>
+        <button id="btnLang" class="mini langToggle" type="button">EN</button>
+        <button id="btnMusic" class="mini" data-i18n="hud.music" data-i18n-title="hud.musicTitle" title="背景音乐（M）">♪ 音乐</button>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="goalWrap">
+    <div style="font-size:11px;letter-spacing:.12em;color:var(--ice-dim);margin-bottom:7px;" data-i18n="goal.label">冰宫破坏力</div>
+    <div id="goalBar"><div id="goalFill"></div></div>
+    <div id="goalText">滚到 10m 直径才能撞塌冰宫</div>
+  </div>
+  <div id="hint" data-i18n-html="hint">倾斜手柄操控 · <b>晃一下设备 = 冲刺</b> · <kbd>WASD</kbd> 移动 · <kbd>H</kbd> 换帽子</div>
+</div>
+
+<!-- 触屏控制（iPad / 手机）：CSS 里按 pointer: coarse 决定是否显示 -->
+<div id="touchUI">
+  <div id="stickZone"></div>
+  <div id="stickBase"><div id="stickKnob"></div></div>
+  <button id="btnDash" type="button" data-i18n="touch.dash">冲刺</button>
+</div>
+<div id="rotateHint" data-i18n="touch.rotate">横屏体验更好</div>
+
+<div id="danmaku" aria-hidden="true"></div>
+
+<div class="overlay" id="startOverlay">
+  <div id="startBrand">
+    <img src="assets/logo-sdgoods.png" alt="SDGOODS 谷仓" />
+  </div>
+  <button id="btnLangStart" class="langToggle" type="button">EN</button>
+  <div class="card">
+    <h1>SNOWBALL</h1>
+    <div class="sub" data-i18n="start.sub">撞碎旧雪，滚向新生 —— 2027</div>
+    <p data-i18n-html="start.desc">滚过雪地会变大。比你小的东西直接撞碎，比你大的会把你弹开。<br />一路滚到冰宫前，把它撞塌。</p>
+    <div class="btns">
+      <button id="btnConnect" data-i18n="btn.connect">使用次元屏开始游戏</button>
+      <button id="btnStart" class="primary" data-i18n="btn.start">使用键盘开始游戏</button>
+      <button id="btnRestart" hidden data-i18n="btn.restart">重新游戏</button>
+      <button id="btnHome" hidden data-i18n="btn.home">返回首页</button>
+    </div>
+    <!-- 没有手柄的玩家：点文字去开放平台详情页安装（不开新窗口会丢掉当前页面状态） -->
+    <a class="padLink" id="padInstallLink"
+       href="https://sdgoods.ai/market.html?id=cmwua0c7z000xqq011ax0eqt1"
+       target="_blank" rel="noopener" data-i18n="pad.install">还没有次元屏手柄？点这里去安装 →</a>
+  </div>
+</div>
+
+<div class="overlay hidden" id="winOverlay">
+  <div class="card">
+    <h1 style="font-size:36px;">ICE PALACE</h1>
+    <div class="sub" data-i18n="win.sub">已倒塌</div>
+    <div id="winStats">
+      <div><span data-i18n="win.size">雪球直径</span><strong id="winSize">—</strong></div>
+      <div><span data-i18n="win.score">破坏分</span><strong id="winScore">—</strong></div>
+      <div><span data-i18n="win.time">用时</span><strong id="winTime">—</strong></div>
+    </div>
+    <div class="wishBox">
+      <div class="wishTitle" data-i18n="wish.title">2027 新年愿望</div>
+      <div class="wishSub" data-i18n="wish.sub">旧年落幕，2027 破雪而来，写下你美好的祝福</div>
+      <div class="wishWho">
+        <label id="wishAvatarPick" title="点一下换头像">
+          <img id="wishAvatar" alt="" />
+          <span class="avaEdit">✎</span>
+          <input id="wishAvatarFile" type="file" accept="image/*" hidden />
+        </label>
+        <input id="wishName" maxlength="12" data-i18n-ph="wish.namePh" placeholder="给自己起个名字" />
+        <button id="btnWishReroll" class="mini" type="button" data-i18n="wish.reroll">换一个</button>
+      </div>
+      <div class="wishChips" id="wishChips"></div>
+      <textarea id="wishText" maxlength="100" data-i18n-ph="wish.ph" placeholder="写下你的 2027 愿望（100 字以内）"></textarea>
+      <div class="wishFoot">
+        <span id="wishCount">0/100</span>
+        <button id="btnWishSave" class="primary" type="button" data-i18n="wish.save">保存愿望</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="minimapWrap">
+  <canvas id="minimap"></canvas>
+  <div class="mmTag" data-i18n="mm.tag">冰宫 ↑</div>
+</div>
+
+<div class="overlay hidden" id="hatOverlay">
+  <div class="card hatCard">
+    <h1 style="font-size:30px;" data-i18n="hat.title">帽子收藏</h1>
+    <div class="sub"><span id="hatCount">0</span> / <span class="hatTotal">50</span> · <span data-i18n="hat.sub">撞碎东西才会掉新帽子</span></div>
+    <div id="hatGrid"></div>
+    <div class="btns"><button id="btnHatClose" data-i18n="hat.close">关 闭</button></div>
+  </div>
+</div>
+
+<div id="wishPop" aria-hidden="true">
+  <div class="wpBubble">
+    <img id="wpAva" alt="" />
+    <div class="wpBody">
+      <b id="wpName"></b>
+      <span id="wpText"></span>
+    </div>
+    <i class="wpTail"></i>
+    <i class="wpRing"></i>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// 出错时把原因写进 <title>，headless 排查时 --dump-dom 就能看到
+window.addEventListener('error', (e) => {
+  document.title = 'ERR ' + (e.message || e.type) + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  document.title = 'REJ ' + ((r && r.message) || r);
+});
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
